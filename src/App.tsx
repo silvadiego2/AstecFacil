@@ -12,7 +12,6 @@ import {
   Search, 
   X,
   ShieldCheck,
-  Clock,
   Compass,
   LogOut,
   ArrowRightLeft
@@ -23,7 +22,6 @@ import { Step2Enquadramento } from './components/Step2Enquadramento';
 import { Step3Documentos } from './components/Step3Documentos';
 import { Step4Parecer } from './components/Step4Parecer';
 import { PainelTramitacaoAstec } from './components/PainelTramitacaoAstec';
-import { PainelComunicacaoExterna } from './components/PainelComunicacaoExterna';
 import { Login } from './components/Login';
 import { listarProcessosSalvos, excluirProcesso } from './services/api';
 
@@ -64,8 +62,8 @@ export default function App() {
     setUsuarioLogado(null);
   };
 
-  // Controle de Módulo: 'TRAMITACAO' | 'TRIAGEM' | 'COMUNICACAO_EXTERNA'
-  const [moduloAtivo, setModuloAtivo] = useState<'TRIAGEM' | 'TRAMITACAO' | 'COMUNICACAO_EXTERNA'>('TRAMITACAO');
+  // Controle de Módulo Unificado: 'TRAMITACAO' (Fluxo, Setores & Com. Externa) | 'TRIAGEM'
+  const [moduloAtivo, setModuloAtivo] = useState<'TRIAGEM' | 'TRAMITACAO'>('TRAMITACAO');
 
   const [etapaAtual, setEtapaAtual] = useState<number>(1);
   const [formData, setFormData] = useState<ProcessoFormData>(ESTADO_INICIAL);
@@ -152,31 +150,31 @@ export default function App() {
             <div>
               <h1 className="text-xl font-bold tracking-tight">ASTEC Fácil - SEDUR Camaçari</h1>
               <p className="text-xs text-slate-300">
-                Assessoria Técnica Ambiental Municipal | Triagem, Tramitação e Prazos SIS-SEDUR
+                Assessoria Técnica Ambiental Municipal | Gestão Unificada de Fluxo, Prazos e Pareceres
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-2">
-            {/* Navegador de Módulos */}
+            {/* Navegador de Módulos (Unificado sem duplicidade) */}
             <div className="bg-slate-800 p-1 rounded-xl border border-slate-700 flex flex-wrap items-center gap-1">
               <button
                 type="button"
                 onClick={() => setModuloAtivo('TRAMITACAO')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
                   moduloAtivo === 'TRAMITACAO'
                     ? 'bg-emerald-600 text-white shadow'
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
                 <ArrowRightLeft className="w-3.5 h-3.5" />
-                Fluxo & Setores
+                Fluxo, Setores & Com. Externa
               </button>
 
               <button
                 type="button"
                 onClick={() => setModuloAtivo('TRIAGEM')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
                   moduloAtivo === 'TRIAGEM'
                     ? 'bg-emerald-600 text-white shadow'
                     : 'text-slate-300 hover:text-white'
@@ -185,26 +183,13 @@ export default function App() {
                 <Compass className="w-3.5 h-3.5" />
                 Triagem & Pareceres
               </button>
-
-              <button
-                type="button"
-                onClick={() => setModuloAtivo('COMUNICACAO_EXTERNA')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
-                  moduloAtivo === 'COMUNICACAO_EXTERNA'
-                    ? 'bg-emerald-600 text-white shadow'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                <Clock className="w-3.5 h-3.5" />
-                Comunicação Externa & Prazos
-              </button>
             </div>
 
             <button
               type="button"
               onClick={() => setModalHistorico(true)}
               className="p-2 bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold rounded-xl border border-slate-700 transition"
-              title="Processos Salvos no Banco"
+              title="Pareceres Salvos no Banco"
             >
               <History className="w-4 h-4 text-emerald-400" />
             </button>
@@ -227,10 +212,6 @@ export default function App() {
         {moduloAtivo === 'TRAMITACAO' ? (
           <div className="bg-white rounded-2xl p-6 md:p-8 shadow-sm border border-slate-200">
             <PainelTramitacaoAstec />
-          </div>
-        ) : moduloAtivo === 'COMUNICACAO_EXTERNA' ? (
-          <div className="bg-white rounded-2xl p-6 md:p-8 shadow-sm border border-slate-200">
-            <PainelComunicacaoExterna />
           </div>
         ) : (
           <>
@@ -295,7 +276,7 @@ export default function App() {
                     setFormData(ESTADO_INICIAL);
                     setEtapaAtual(1);
                   }}
-                  onIrParaComunicacaoExterna={() => setModuloAtivo('COMUNICACAO_EXTERNA')}
+                  onIrParaComunicacaoExterna={() => setModuloAtivo('TRAMITACAO')}
                 />
               )}
 
