@@ -14,13 +14,15 @@ import {
   ShieldCheck,
   Clock,
   Compass,
-  LogOut
+  LogOut,
+  ArrowRightLeft
 } from 'lucide-react';
 import { ProcessoFormData } from './types';
 import { Step1Identificacao } from './components/Step1Identificacao';
 import { Step2Enquadramento } from './components/Step2Enquadramento';
 import { Step3Documentos } from './components/Step3Documentos';
 import { Step4Parecer } from './components/Step4Parecer';
+import { PainelTramitacaoAstec } from './components/PainelTramitacaoAstec';
 import { PainelComunicacaoExterna } from './components/PainelComunicacaoExterna';
 import { Login } from './components/Login';
 import { listarProcessosSalvos, excluirProcesso } from './services/api';
@@ -61,8 +63,9 @@ export default function App() {
     localStorage.removeItem('astec_auth_user');
     setUsuarioLogado(null);
   };
-  // Controle de Módulo: 'TRIAGEM' ou 'COMUNICACAO_EXTERNA'
-  const [moduloAtivo, setModuloAtivo] = useState<'TRIAGEM' | 'COMUNICACAO_EXTERNA'>('TRIAGEM');
+
+  // Controle de Módulo: 'TRAMITACAO' | 'TRIAGEM' | 'COMUNICACAO_EXTERNA'
+  const [moduloAtivo, setModuloAtivo] = useState<'TRIAGEM' | 'TRAMITACAO' | 'COMUNICACAO_EXTERNA'>('TRAMITACAO');
 
   const [etapaAtual, setEtapaAtual] = useState<number>(1);
   const [formData, setFormData] = useState<ProcessoFormData>(ESTADO_INICIAL);
@@ -141,7 +144,7 @@ export default function App() {
     <div className="min-h-screen bg-slate-100 text-slate-800 flex flex-col font-sans">
       {/* Header Governamental */}
       <header className="bg-slate-900 text-white border-b-4 border-emerald-600 shadow-md">
-        <div className="max-w-6xl mx-auto px-4 py-4 flex flex-col md:flex-row items-center justify-between gap-4">
+        <div className="max-w-6xl mx-auto px-4 py-4 flex flex-col lg:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="p-2.5 bg-emerald-600 text-white rounded-xl shadow">
               <ShieldCheck className="w-7 h-7" />
@@ -149,14 +152,27 @@ export default function App() {
             <div>
               <h1 className="text-xl font-bold tracking-tight">ASTEC Fácil - SEDUR Camaçari</h1>
               <p className="text-xs text-slate-300">
-                Assessoria Técnica Ambiental Municipal | Triagem e Gestão de Prazos SIS-SEDUR
+                Assessoria Técnica Ambiental Municipal | Triagem, Tramitação e Prazos SIS-SEDUR
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {/* Navegador de Módulos (Aba Triagem vs Comunicação Externa) */}
-            <div className="bg-slate-800 p-1 rounded-xl border border-slate-700 flex items-center">
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {/* Navegador de Módulos */}
+            <div className="bg-slate-800 p-1 rounded-xl border border-slate-700 flex flex-wrap items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setModuloAtivo('TRAMITACAO')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+                  moduloAtivo === 'TRAMITACAO'
+                    ? 'bg-emerald-600 text-white shadow'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <ArrowRightLeft className="w-3.5 h-3.5" />
+                Fluxo & Setores
+              </button>
+
               <button
                 type="button"
                 onClick={() => setModuloAtivo('TRIAGEM')}
@@ -208,7 +224,11 @@ export default function App() {
 
       {/* Conteúdo Principal */}
       <main className="max-w-6xl w-full mx-auto px-4 py-8 flex-1">
-        {moduloAtivo === 'COMUNICACAO_EXTERNA' ? (
+        {moduloAtivo === 'TRAMITACAO' ? (
+          <div className="bg-white rounded-2xl p-6 md:p-8 shadow-sm border border-slate-200">
+            <PainelTramitacaoAstec />
+          </div>
+        ) : moduloAtivo === 'COMUNICACAO_EXTERNA' ? (
           <div className="bg-white rounded-2xl p-6 md:p-8 shadow-sm border border-slate-200">
             <PainelComunicacaoExterna />
           </div>
@@ -218,7 +238,6 @@ export default function App() {
             <div className="bg-white rounded-2xl p-4 mb-8 shadow-sm border border-slate-200">
               <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
                 {steps.map(s => {
-                  const Icon = s.icon;
                   const ativo = etapaAtual === s.num;
                   const concluido = etapaAtual > s.num;
                   return (
