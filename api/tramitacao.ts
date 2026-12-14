@@ -135,7 +135,13 @@ export default async function handler(req: ApiReq, res: ApiRes) {
           0,
           Math.floor((Date.now() - new Date(atual.data_entrada_status_atual).getTime()) / (1000 * 60 * 60 * 24))
         );
-        const setorAlvo = setor_destino || (novo_status === 'AGUARDANDO_ASSINATURA_GAB' ? 'GABINETE' : novo_status === 'DEVOLVIDO_ORIGEM' ? atual.setor_origem : 'ASTEC');
+        const setorAlvo =
+          setor_destino ||
+          (novo_status === 'AGUARDANDO_ASSINATURA_GAB'
+            ? 'GABINETE'
+            : novo_status === 'DEVOLVIDO_ORIGEM'
+            ? atual.setor_origem
+            : 'ASTEC');
 
         await sql`
           INSERT INTO historico_tramitacao_astec (
