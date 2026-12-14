@@ -45,7 +45,6 @@ export default async function handler(req: ApiReq, res: ApiRes) {
   const sql = neon(dbUrl);
 
   try {
-    // LISTAR PROCESSOS + HISTÓRICO
     if (req.method === 'GET') {
       const processos = await sql`
         SELECT 
@@ -72,7 +71,6 @@ export default async function handler(req: ApiReq, res: ApiRes) {
       return res.status(200).json(processos);
     }
 
-    // CADASTRAR NOVO PROCESSO RECEBIDO NA ASTEC
     if (req.method === 'POST') {
       const {
         numero_processo, interessado, tipo_assunto, setor_origem,
@@ -112,15 +110,30 @@ export default async function handler(req: ApiReq, res: ApiRes) {
       return res.status(201).json(criado);
     }
 
-    // AVANÇAR ETAPA / MOVIMENTAR ENTRE SETORES / ATUALIZAR DADOS
     if (req.method === 'PATCH') {
       const {
-        id, novo_status, setor_destino, observacao_movimentacao,
-        data_envio_comunicacao, prazo_dias, data_limite_comunicacao,
-        qtd_prorrogacoes, documentos_solicitados,
-        data_envio_gabinete, data_retorno_gabinete,
-        numero_portaria, data_envio_dom, data_publicacao_dom, data_devolucao_origem,
-        tecnico_vinculado, observacoes
+        id,
+        numero_processo,
+        interessado,
+        tipo_assunto,
+        setor_origem,
+        data_chegada_astec,
+        novo_status,
+        setor_destino,
+        observacao_movimentacao,
+        data_envio_comunicacao,
+        prazo_dias,
+        data_limite_comunicacao,
+        qtd_prorrogacoes,
+        documentos_solicitados,
+        data_envio_gabinete,
+        data_retorno_gabinete,
+        numero_portaria,
+        data_envio_dom,
+        data_publicacao_dom,
+        data_devolucao_origem,
+        tecnico_vinculado,
+        observacoes
       } = req.body;
 
       if (!id) return res.status(400).json({ error: 'ID obrigatório' });
@@ -128,7 +141,7 @@ export default async function handler(req: ApiReq, res: ApiRes) {
       const [atual] = await sql`SELECT * FROM processos_astec WHERE id = ${id}::uuid`;
       if (!atual) return res.status(404).json({ error: 'Processo não encontrado' });
 
-      const mudouStatus = novo_status && novo_status !== atual.status_fluxo;
+      const mudouStatus = Boolean(novo_status && novo_status !== atual.status_fluxo);
 
       if (mudouStatus) {
         const diasNoAnterior = Math.max(
@@ -140,7 +153,7 @@ export default async function handler(req: ApiReq, res: ApiRes) {
           (novo_status === 'AGUARDANDO_ASSINATURA_GAB'
             ? 'GABINETE'
             : novo_status === 'DEVOLVIDO_ORIGEM'
-            ? atual.setor_origem
+            ? (setor_origem || atual.setor_origem)
             : 'ASTEC');
 
         await sql`
@@ -157,6 +170,11 @@ export default async function handler(req: ApiReq, res: ApiRes) {
       const [atualizado] = await sql`
         UPDATE processos_astec
         SET
+          numero_processo = COALESCE(${numero_processo ?? null}, numero_processo),
+          interessado = COALESCE(${interessado ?? null}, interessado),
+          tipo_assunto = COALESCE(${tipo_assunto ?? null}, tipo_assunto),
+          setor_origem = COALESCE(${setor_origem ?? null}, setor_origem),
+          data_chegada_astec = COALESCE(${data_chegada_astec ?? null}::date, data_chegada_astec),
           status_fluxo = COALESCE(${novo_status ?? null}, status_fluxo),
           setor_atual = COALESCE(${setor_destino ?? null}, setor_atual),
           data_entrada_status_atual = CASE WHEN ${mudouStatus} THEN now() ELSE data_entrada_status_atual END,
