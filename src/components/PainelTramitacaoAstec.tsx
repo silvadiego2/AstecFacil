@@ -11,11 +11,9 @@ import {
   ArrowRightLeft,
   Plus,
   Search,
-  History,
   X,
   Copy,
   Check,
-  AlertTriangle,
   Trash2,
   Loader2,
   FolderCheck,
@@ -24,7 +22,6 @@ import {
   FileSpreadsheet,
   Printer,
   Eye,
-  XCircle,
   Tag
 } from 'lucide-react';
 import {
@@ -49,6 +46,7 @@ export type CenarioDespachoUnificado =
   | 'PRORROG_2'
   | 'INDEFERIMENTO_ARQUIVAMENTO'
   | 'DESPACHO_DEVOLUCAO_ARQUIVAMENTO'
+  | 'DESPACHO_DEFERIMENTO_CLA'
   | 'DESPACHO_DEVOLUCAO_POS_DOM';
 
 export interface DocSolicitado {
@@ -104,7 +102,7 @@ const CONFIG_STATUS: Record<StatusFluxoAstec, { label: string; cor: string; seto
   AGUARDANDO_ASSINATURA_GAB: { label: '4. No Gabinete (Assinatura SEC)', cor: 'bg-purple-100 text-purple-900 border-purple-300', setor: 'GABINETE' },
   RETORNADO_GABINETE: { label: '5. Retornado do Gabinete (Assinado)', cor: 'bg-cyan-100 text-cyan-900 border-cyan-300', setor: 'ASTEC' },
   AGUARDANDO_PUBLICACAO_DOM: { label: '6. Aguardando Publicação no DOM', cor: 'bg-orange-100 text-orange-900 border-orange-300', setor: 'ASTEC / DOM' },
-  DEVOLVIDO_ORIGEM: { label: '7. Publicado e Devolvido à Origem', cor: 'bg-emerald-100 text-emerald-900 border-emerald-300', setor: 'CONCLUÍDO' },
+  DEVOLVIDO_ORIGEM: { label: '7. Concluído e Devolvido à Origem (CLA/DIRAM)', cor: 'bg-emerald-100 text-emerald-900 border-emerald-300', setor: 'CONCLUÍDO' },
 };
 
 export const PainelTramitacaoAstec: React.FC = () => {
@@ -223,7 +221,10 @@ export const PainelTramitacaoAstec: React.FC = () => {
     const payload: any = {
       id: procAlvo.id,
       novo_status: proximoStatus,
-      setor_destino: CONFIG_STATUS[proximoStatus].setor,
+      setor_destino:
+        proximoStatus === 'DEVOLVIDO_ORIGEM'
+          ? procAlvo.setor_origem
+          : CONFIG_STATUS[proximoStatus].setor,
       observacao_movimentacao: obsMov.trim(),
     };
 
@@ -260,8 +261,10 @@ export const PainelTramitacaoAstec: React.FC = () => {
       payload.data_envio_dom = dataAcao;
       if (numPortaria.trim()) payload.numero_portaria = numPortaria.trim();
     } else if (proximoStatus === 'DEVOLVIDO_ORIGEM') {
-      payload.data_publicacao_dom = dataAcao;
-      payload.data_devolucao_origem = new Date().toISOString().split('T')[0];
+      if (procAlvo.status_fluxo === 'AGUARDANDO_PUBLICACAO_DOM') {
+        payload.data_publicacao_dom = dataAcao;
+      }
+      payload.data_devolucao_origem = dataAcao;
       if (numPortaria.trim()) payload.numero_portaria = numPortaria.trim();
     }
 
@@ -356,7 +359,7 @@ export const PainelTramitacaoAstec: React.FC = () => {
     return { diasAstec, diasRequerente, diasGabinete, diasDom };
   };
 
-  // Gerador unificado dos 6 cenários de despacho/comunicação
+  // Gerador unificado dos 7 cenários de despacho/comunicação
   const gerarTextoPorCenario = (proc: ProcessoAstec, cenario: CenarioDespachoUnificado): string => {
     const pendentes = (proc.documentos_solicitados || [])
       .filter(d => !d.entregue)
@@ -467,6 +470,25 @@ Camaçari - BA, ${dataHojeFmt}.
 ${proc.tecnico_vinculado}
 Assessoria Técnica - ASTEC / SEDUR`;
 
+      case 'DESPACHO_DEFERIMENTO_CLA':
+        return `DESPACHO TÉCNICO CONCLUSIVO — ASTEC / SEDUR
+
+Processo SIS-SEDUR nº: ${proc.numero_processo}
+Interessado: ${proc.interessado}
+Assunto: ${assuntoStr}
+Destino: ${proc.setor_origem}
+
+À ${proc.setor_origem},
+
+1. Após análise técnica e documental realizada por esta Assessoria Técnica (ASTEC), verificou-se a conformidade da instrução processual com os requisitos estabelecidos na Lei Complementar Municipal nº 1.876/2023 e demais normas aplicáveis ao pleito de ${assuntoStr}.
+
+2. Diante do exposto, OPINA-SE pelo DEFERIMENTO do requerimento e restituem-se os presentes autos a essa Coordenação (${proc.setor_origem}) para emissão/finalização do respectivo ato declaratório/autorizativo no sistema SIS-SEDUR.
+
+Camaçari/BA, ${dataHojeFmt}.
+
+${proc.tecnico_vinculado}
+Assessoria Técnica — ASTEC / SEDUR`;
+
       case 'DESPACHO_DEVOLUCAO_POS_DOM': {
         const pubFmt = proc.data_publicacao_dom
           ? proc.data_publicacao_dom.split('-').reverse().join('/')
@@ -496,7 +518,9 @@ Assessoria Técnica — ASTEC / SEDUR`;
 
   const abrirModalDetalhes = (proc: ProcessoAstec) => {
     let cenarioInicial: CenarioDespachoUnificado = 'NOTIF_INICIAL';
-    if (proc.status_fluxo === 'AGUARDANDO_PUBLICACAO_DOM' || proc.status_fluxo === 'DEVOLVIDO_ORIGEM' || proc.numero_portaria) {
+    if (proc.status_fluxo === 'DEVOLVIDO_ORIGEM' && !proc.numero_portaria && !proc.data_publicacao_dom) {
+      cenarioInicial = 'DESPACHO_DEFERIMENTO_CLA';
+    } else if (proc.status_fluxo === 'AGUARDANDO_PUBLICACAO_DOM' || proc.status_fluxo === 'DEVOLVIDO_ORIGEM' || proc.numero_portaria) {
       cenarioInicial = 'DESPACHO_DEVOLUCAO_POS_DOM';
     } else if (proc.data_limite_comunicacao && calcularDiasRestantes(proc.data_limite_comunicacao) < 0) {
       cenarioInicial = 'INDEFERIMENTO_ARQUIVAMENTO';
@@ -690,7 +714,7 @@ Assessoria Técnica — ASTEC / SEDUR`;
             Gestão Unificada de Fluxo, Setores e Comunicação Externa (ASTEC)
           </h2>
           <p className="text-xs text-slate-500 mt-1">
-            Controle ponta a ponta: Chegada CLA → Análise ASTEC → Comunicação Externa → Gabinete (SEC) → Diário Oficial → Devolução.
+            Controle ponta a ponta: Chegada CLA → Análise ASTEC → Comunicação Externa → Devolução CLA ou Gabinete (SEC) / DOM.
           </p>
         </div>
 
@@ -950,6 +974,17 @@ Assessoria Técnica — ASTEC / SEDUR`;
                             <SendHorizontal className="w-3.5 h-3.5" />
                             Abrir Comunicação Externa
                           </button>
+
+                          <button
+                            type="button"
+                            onClick={() => abrirModalMovimentacao(proc, 'DEVOLVIDO_ORIGEM')}
+                            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5"
+                            title="Para Dispensa, Inexigibilidade ou análise técnica concluída que retorna direto para finalização na coordenação"
+                          >
+                            <FolderCheck className="w-3.5 h-3.5" />
+                            Deferir e Devolver p/ {proc.setor_origem}
+                          </button>
+
                           <button
                             type="button"
                             onClick={() => abrirModalMovimentacao(proc, 'AGUARDANDO_ASSINATURA_GAB')}
@@ -1232,7 +1267,8 @@ Assessoria Técnica — ASTEC / SEDUR`;
                 </>
               )}
 
-              {(proximoStatus === 'AGUARDANDO_PUBLICACAO_DOM' || proximoStatus === 'DEVOLVIDO_ORIGEM') && (
+              {(proximoStatus === 'AGUARDANDO_PUBLICACAO_DOM' ||
+                (proximoStatus === 'DEVOLVIDO_ORIGEM' && procAlvo.status_fluxo === 'AGUARDANDO_PUBLICACAO_DOM')) && (
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Número da Portaria SEDUR</label>
                   <input
@@ -1249,7 +1285,7 @@ Assessoria Técnica — ASTEC / SEDUR`;
                 <label className="block font-bold text-slate-700 mb-1">Nota / Despacho da Movimentação</label>
                 <input
                   type="text"
-                  placeholder="Ex: Aberta notificação no SIS-SEDUR / Encaminhado ao Gabinete"
+                  placeholder="Ex: Aberta notificação no SIS-SEDUR / Deferido e devolvido à CLA"
                   value={obsMov}
                   onChange={e => setObsMov(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg"
@@ -1302,7 +1338,8 @@ Assessoria Técnica — ASTEC / SEDUR`;
                     { id: 'PRORROG_2', label: '3. 2ª Prorrogação (Limite)' },
                     { id: 'INDEFERIMENTO_ARQUIVAMENTO', label: '4. Indeferir Prazo (Aviso)' },
                     { id: 'DESPACHO_DEVOLUCAO_ARQUIVAMENTO', label: '5. Cota Arquivamento' },
-                    { id: 'DESPACHO_DEVOLUCAO_POS_DOM', label: '6. Devolução Pós-DOM' },
+                    { id: 'DESPACHO_DEFERIMENTO_CLA', label: '6. Deferimento p/ CLA/DIRAM' },
+                    { id: 'DESPACHO_DEVOLUCAO_POS_DOM', label: '7. Devolução Pós-DOM' },
                   ].map(m => (
                     <button
                       key={m.id}
