@@ -22,7 +22,8 @@ import {
   FileSpreadsheet,
   Printer,
   Eye,
-  Tag
+  Tag,
+  Pencil
 } from 'lucide-react';
 import {
   TIPOS_ASSUNTOS_AMBIENTAIS,
@@ -121,6 +122,27 @@ export const PainelTramitacaoAstec: React.FC = () => {
   const [dataChegada, setDataChegada] = useState(new Date().toISOString().split('T')[0]);
   const [obsInicial, setObsInicial] = useState('');
 
+  // Modal Edição Completa do Processo
+  const [modalEditarAberto, setModalEditarAberto] = useState(false);
+  const [procEditando, setProcEditando] = useState<ProcessoAstec | null>(null);
+  const [editNumProcesso, setEditNumProcesso] = useState('');
+  const [editInteressado, setEditInteressado] = useState('');
+  const [editTipoAssunto, setEditTipoAssunto] = useState('LAS');
+  const [editSetorOrigem, setEditSetorOrigem] = useState('CLA');
+  const [editTecnico, setEditTecnico] = useState('');
+  const [editDataChegada, setEditDataChegada] = useState('');
+  const [editDataEnvioCom, setEditDataEnvioCom] = useState('');
+  const [editPrazoDias, setEditPrazoDias] = useState(30);
+  const [editQtdProrrogacoes, setEditQtdProrrogacoes] = useState(0);
+  const [editDocsTexto, setEditDocsTexto] = useState('');
+  const [editNumPortaria, setEditNumPortaria] = useState('');
+  const [editDataEnvioGab, setEditDataEnvioGab] = useState('');
+  const [editDataRetornoGab, setEditDataRetornoGab] = useState('');
+  const [editDataEnvioDom, setEditDataEnvioDom] = useState('');
+  const [editDataPublicacaoDom, setEditDataPublicacaoDom] = useState('');
+  const [editObservacoes, setEditObservacoes] = useState('');
+  const [salvandoEdicao, setSalvandoEdicao] = useState(false);
+
   // Modal Movimentação / Comunicação Externa / Avanço de Etapa
   const [modalMovAberto, setModalMovAberto] = useState(false);
   const [procAlvo, setProcAlvo] = useState<ProcessoAstec | null>(null);
@@ -144,13 +166,24 @@ export const PainelTramitacaoAstec: React.FC = () => {
     Authorization: `Bearer ${localStorage.getItem('astec_auth_token') || ''}`,
   });
 
+  const verificarSessao = (res: Response) => {
+    if (res.status === 401) {
+      localStorage.removeItem('astec_auth_token');
+      localStorage.removeItem('astec_auth_user');
+      window.location.reload();
+      return false;
+    }
+    return true;
+  };
+
   const carregarProcessos = async () => {
     setCarregando(true);
     try {
       const res = await fetch('/api/tramitacao', { headers: getHeaders() });
+      if (!verificarSessao(res)) return;
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Erro ao carregar');
-      setProcessos(data);
+      setProcessos(Array.isArray(data) ? data : []);
     } catch (e: any) {
       console.error(e);
     } finally {
@@ -189,6 +222,7 @@ export const PainelTramitacaoAstec: React.FC = () => {
           observacoes: obsInicial.trim(),
         }),
       });
+      if (!verificarSessao(res)) return;
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
 
@@ -199,6 +233,101 @@ export const PainelTramitacaoAstec: React.FC = () => {
       carregarProcessos();
     } catch (err: any) {
       alert('Erro ao registrar entrada: ' + err.message);
+    }
+  };
+
+  // Abre o modal de edição pré-preenchido com todos os dados atuais do processo
+  const abrirModalEdicao = (proc: ProcessoAstec) => {
+    setProcEditando(proc);
+    setEditNumProcesso(proc.numero_processo || '');
+    setEditInteressado(proc.interessado || '');
+    setEditTipoAssunto(proc.tipo_assunto || 'LAS');
+    setEditSetorOrigem(proc.setor_origem || 'CLA');
+    setEditTecnico(proc.tecnico_vinculado || '');
+    setEditDataChegada(proc.data_chegada_astec || '');
+    setEditDataEnvioCom(proc.data_envio_comunicacao || '');
+    setEditPrazoDias(proc.prazo_dias || 30);
+    setEditQtdProrrogacoes(proc.qtd_prorrogacoes || 0);
+    setEditDocsTexto((proc.documentos_solicitados || []).map(d => d.nome).join('\n'));
+    setEditNumPortaria(proc.numero_portaria || '');
+    setEditDataEnvioGab(proc.data_envio_gabinete || '');
+    setEditDataRetornoGab(proc.data_retorno_gabinete || '');
+    setEditDataEnvioDom(proc.data_envio_dom || '');
+    setEditDataPublicacaoDom(proc.data_publicacao_dom || '');
+    setEditObservacoes(proc.observacoes || '');
+    setModalEditarAberto(true);
+  };
+
+  const handleSalvarEdicao = async () => {
+    if (!procEditando) return;
+    if (!editNumProcesso.trim() || !editInteressado.trim()) {
+      alert('O número do processo e o interessado são obrigatórios.');
+      return;
+    }
+
+    setSalvandoEdicao(true);
+
+    // Preserva o status de entregue/data dos documentos que não tiveram o nome alterado
+    const linhasDocs = editDocsTexto
+      .split('\n')
+      .map(l => l.trim().replace(/^[-•*0-9.]+\s*/, ''))
+      .filter(Boolean);
+
+    const antigos = procEditando.documentos_solicitados || [];
+    const docsAtualizados: DocSolicitado[] = linhasDocs.map((nome, idx) => {
+      const achado = antigos.find(d => d.nome.toLowerCase() === nome.toLowerCase());
+      return {
+        id: achado ? achado.id : `doc-${Date.now()}-${idx}`,
+        nome,
+        entregue: achado ? achado.entregue : false,
+        data_entrega: achado ? achado.data_entrega : undefined,
+      };
+    });
+
+    const payload: any = {
+      id: procEditando.id,
+      numero_processo: editNumProcesso.trim(),
+      interessado: editInteressado.trim(),
+      tipo_assunto: editTipoAssunto,
+      setor_origem: editSetorOrigem,
+      tecnico_vinculado: editTecnico.trim(),
+      data_chegada_astec: editDataChegada || null,
+      observacoes: editObservacoes.trim(),
+    };
+
+    if (editDataEnvioCom) {
+      payload.data_envio_comunicacao = editDataEnvioCom;
+      payload.prazo_dias = Number(editPrazoDias);
+      payload.qtd_prorrogacoes = Number(editQtdProrrogacoes);
+      payload.data_limite_comunicacao = calcularDataLimite(editDataEnvioCom, Number(editPrazoDias));
+      payload.documentos_solicitados = docsAtualizados;
+    } else if (linhasDocs.length > 0) {
+      payload.documentos_solicitados = docsAtualizados;
+    }
+
+    if (editNumPortaria.trim()) payload.numero_portaria = editNumPortaria.trim();
+    if (editDataEnvioGab) payload.data_envio_gabinete = editDataEnvioGab;
+    if (editDataRetornoGab) payload.data_retorno_gabinete = editDataRetornoGab;
+    if (editDataEnvioDom) payload.data_envio_dom = editDataEnvioDom;
+    if (editDataPublicacaoDom) payload.data_publicacao_dom = editDataPublicacaoDom;
+
+    try {
+      const res = await fetch('/api/tramitacao', {
+        method: 'PATCH',
+        headers: getHeaders(),
+        body: JSON.stringify(payload),
+      });
+      if (!verificarSessao(res)) return;
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+
+      setModalEditarAberto(false);
+      setProcEditando(null);
+      carregarProcessos();
+    } catch (err: any) {
+      alert('Erro ao salvar alterações: ' + err.message);
+    } finally {
+      setSalvandoEdicao(false);
     }
   };
 
@@ -274,6 +403,7 @@ export const PainelTramitacaoAstec: React.FC = () => {
         headers: getHeaders(),
         body: JSON.stringify(payload),
       });
+      if (!verificarSessao(res)) return;
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
 
@@ -304,7 +434,7 @@ export const PainelTramitacaoAstec: React.FC = () => {
     );
 
     try {
-      await fetch('/api/tramitacao', {
+      const res = await fetch('/api/tramitacao', {
         method: 'PATCH',
         headers: getHeaders(),
         body: JSON.stringify({
@@ -312,6 +442,7 @@ export const PainelTramitacaoAstec: React.FC = () => {
           documentos_solicitados: atualizados,
         }),
       });
+      verificarSessao(res);
     } catch (e) {
       console.error(e);
       carregarProcessos();
@@ -321,10 +452,11 @@ export const PainelTramitacaoAstec: React.FC = () => {
   const handleExcluir = async (id: string) => {
     if (!confirm('Deseja excluir este registro de tramitação?')) return;
     try {
-      await fetch(`/api/tramitacao?id=${encodeURIComponent(id)}`, {
+      const res = await fetch(`/api/tramitacao?id=${encodeURIComponent(id)}`, {
         method: 'DELETE',
         headers: getHeaders(),
       });
+      if (!verificarSessao(res)) return;
       carregarProcessos();
     } catch (e) {
       console.error(e);
@@ -961,6 +1093,13 @@ Assessoria Técnica — ASTEC / SEDUR`;
                     </div>
                   )}
 
+                  {/* Observações quando houver */}
+                  {proc.observacoes && (
+                    <div className="text-[11px] text-slate-600 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200/80">
+                      <strong>Obs.:</strong> {proc.observacoes}
+                    </div>
+                  )}
+
                   {/* Barra de Ações do Fluxo */}
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
                     <div className="flex flex-wrap items-center gap-2">
@@ -1065,8 +1204,17 @@ Assessoria Técnica — ASTEC / SEDUR`;
 
                       <button
                         type="button"
+                        onClick={() => abrirModalEdicao(proc)}
+                        className="p-1.5 text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition"
+                        title="Editar Dados do Processo"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() => handleExcluir(proc.id)}
-                        className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg"
+                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
                         title="Excluir"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -1181,6 +1329,237 @@ Assessoria Técnica — ASTEC / SEDUR`;
               </button>
               <button type="button" onClick={handleCadastrarChegada} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold">
                 Salvar Entrada
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: EDITAR DADOS DO PROCESSO */}
+      {modalEditarAberto && procEditando && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
+            <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+              <div className="flex items-center gap-2">
+                <Pencil className="w-4 h-4 text-blue-600" />
+                <div>
+                  <h3 className="font-bold text-slate-900 text-sm">Editar Dados do Processo</h3>
+                  <p className="text-[11px] text-slate-500 font-mono">{procEditando.numero_processo}</p>
+                </div>
+              </div>
+              <button type="button" onClick={() => setModalEditarAberto(false)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 text-xs overflow-y-auto flex-1">
+              {/* Dados Básicos */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Nº do Processo SIS-SEDUR *</label>
+                  <input
+                    type="text"
+                    value={editNumProcesso}
+                    onChange={e => setEditNumProcesso(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Data de Chegada na ASTEC *</label>
+                  <input
+                    type="date"
+                    value={editDataChegada}
+                    onChange={e => setEditDataChegada(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block font-bold text-slate-700 mb-1">Requerente / Interessado *</label>
+                  <input
+                    type="text"
+                    value={editInteressado}
+                    onChange={e => setEditInteressado(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Tipo de Assunto Ambiental *</label>
+                  <select
+                    value={editTipoAssunto}
+                    onChange={e => setEditTipoAssunto(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                  >
+                    {TIPOS_ASSUNTOS_AMBIENTAIS.map(t => (
+                      <option key={t.id} value={t.id}>[{t.sigla}] {t.nome}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Setor de Origem *</label>
+                  <select
+                    value={editSetorOrigem}
+                    onChange={e => setEditSetorOrigem(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                  >
+                    <option value="CLA">CLA - Coord. Licenciamento Ambiental</option>
+                    <option value="DIRAM">DIRAM - Diretoria de Meio Ambiente</option>
+                    <option value="CLU">CLU - Coord. Licenciamento Urbanístico</option>
+                    <option value="GABINETE">Gabinete SEDUR</option>
+                  </select>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block font-bold text-slate-700 mb-1">Técnico Vinculado *</label>
+                  <input
+                    type="text"
+                    value={editTecnico}
+                    onChange={e => setEditTecnico(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                  />
+                </div>
+              </div>
+
+              {/* Bloco Comunicação Externa */}
+              <div className="p-3.5 bg-amber-50/60 border border-amber-200 rounded-xl space-y-3">
+                <div className="font-bold text-amber-950 uppercase tracking-wider text-[11px]">
+                  Dados de Comunicação Externa (Opcional)
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Data de Envio</label>
+                    <input
+                      type="date"
+                      value={editDataEnvioCom}
+                      onChange={e => setEditDataEnvioCom(e.target.value)}
+                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Prazo (dias)</label>
+                    <select
+                      value={editPrazoDias}
+                      onChange={e => setEditPrazoDias(Number(e.target.value))}
+                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white"
+                    >
+                      <option value={15}>15 dias</option>
+                      <option value={20}>20 dias</option>
+                      <option value={30}>30 dias</option>
+                      <option value={60}>60 dias</option>
+                      <option value={90}>90 dias</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Prorrogações</label>
+                    <select
+                      value={editQtdProrrogacoes}
+                      onChange={e => setEditQtdProrrogacoes(Number(e.target.value))}
+                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white"
+                    >
+                      <option value={0}>0 - Inicial</option>
+                      <option value={1}>1 - 1ª Prorrogação</option>
+                      <option value={2}>2 - 2ª Prorrogação</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Documentos Solicitados (1 por linha)</label>
+                  <textarea
+                    rows={3}
+                    value={editDocsTexto}
+                    onChange={e => setEditDocsTexto(e.target.value)}
+                    placeholder="Um documento por linha..."
+                    className="w-full p-2 border border-slate-300 rounded-lg font-mono bg-white"
+                  />
+                </div>
+              </div>
+
+              {/* Bloco Portaria / Gabinete / DOM */}
+              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+                <div className="font-bold text-slate-800 uppercase tracking-wider text-[11px]">
+                  Dados de Portaria, Gabinete e Publicação no DOM (Opcional)
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Nº Portaria SEDUR</label>
+                    <input
+                      type="text"
+                      placeholder="Ex: 226/2026"
+                      value={editNumPortaria}
+                      onChange={e => setEditNumPortaria(e.target.value)}
+                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg font-mono bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Envio ao Gabinete</label>
+                    <input
+                      type="date"
+                      value={editDataEnvioGab}
+                      onChange={e => setEditDataEnvioGab(e.target.value)}
+                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Retorno Gabinete</label>
+                    <input
+                      type="date"
+                      value={editDataRetornoGab}
+                      onChange={e => setEditDataRetornoGab(e.target.value)}
+                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Envio ao DOM</label>
+                    <input
+                      type="date"
+                      value={editDataEnvioDom}
+                      onChange={e => setEditDataEnvioDom(e.target.value)}
+                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Publicação no DOM</label>
+                    <input
+                      type="date"
+                      value={editDataPublicacaoDom}
+                      onChange={e => setEditDataPublicacaoDom(e.target.value)}
+                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Observações</label>
+                <input
+                  type="text"
+                  value={editObservacoes}
+                  onChange={e => setEditObservacoes(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+            </div>
+
+            <div className="p-4 border-t border-slate-100 bg-slate-50 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setModalEditarAberto(false)}
+                className="px-4 py-2 border border-slate-300 rounded-lg text-xs font-semibold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={salvandoEdicao}
+                onClick={handleSalvarEdicao}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5"
+              >
+                {salvandoEdicao && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Salvar Alterações
               </button>
             </div>
           </div>
